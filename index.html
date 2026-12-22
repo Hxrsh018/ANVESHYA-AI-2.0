@@ -1,0 +1,460 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta name="theme-color" content="#080d1b">
+  <meta name="description" content="ANVESHYA AI - Your Personal Learning Universe. Explore, learn and grow with intelligent education.">
+
+  <title>ANVESHYA AI | Your Personal Learning Universe</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+
+  <script src="https://unpkg.com/lucide@latest" defer></script>
+  <script src="app.js" defer></script>
+</head>
+
+<body>
+
+  <div class="app-shell">
+
+    <!-- SIDEBAR -->
+
+    <aside class="sidebar" id="sidebar">
+
+      <a href="#" class="brand">
+        <div class="brand-logo">
+          <i data-lucide="atom"></i>
+        </div>
+        <div class="brand-text">
+          <strong>ANVESHYA</strong>
+          <span>AI LEARNING UNIVERSE</span>
+        </div>
+      </a>
+
+      <div class="sidebar-label">WORKSPACE</div>
+
+      <nav class="navigation">
+
+        <button class="nav-item active" data-page="dashboard">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Dashboard</span>
+        </button>
+
+        <button class="nav-item" data-page="ai-tutor">
+          <i data-lucide="bot"></i>
+          <span>AI Tutor</span>
+          <span class="nav-tag">AI</span>
+        </button>
+
+        <button class="nav-item" data-page="learning">
+          <i data-lucide="book-open"></i>
+          <span>Learning Library</span>
+        </button>
+
+        <button class="nav-item" data-page="virtual-labs">
+          <i data-lucide="flask-conical"></i>
+          <span>Virtual Labs</span>
+        </button>
+
+        <button class="nav-item" data-page="exams">
+          <i data-lucide="clipboard-check"></i>
+          <span>Exam Centre</span>
+        </button>
+
+        <button class="nav-item" data-page="flashcards">
+          <i data-lucide="layers"></i>
+          <span>Flashcards</span>
+        </button>
+
+        <button class="nav-item" data-page="notes">
+          <i data-lucide="notebook-pen"></i>
+          <span>My Notes</span>
+        </button>
+
+        <button class="nav-item" data-page="planner">
+          <i data-lucide="calendar-days"></i>
+          <span>Study Planner</span>
+        </button>
+
+        <div class="sidebar-label">YOUR GROWTH</div>
+
+        <button class="nav-item" data-page="analytics">
+          <i data-lucide="chart-no-axes-combined"></i>
+          <span>Analytics</span>
+        </button>
+
+        <button class="nav-item" data-page="achievements">
+          <i data-lucide="trophy"></i>
+          <span>Achievements</span>
+        </button>
+
+        <button class="nav-item" data-page="career">
+          <i data-lucide="compass"></i>
+          <span>Career Explorer</span>
+        </button>
+
+      </nav>
+
+      <div class="sidebar-bottom">
+
+        <button class="nav-item" data-page="settings">
+          <i data-lucide="settings"></i>
+          <span>Settings</span>
+        </button>
+
+        <div class="sidebar-profile">
+          <div class="avatar">A</div>
+          <div>
+            <strong>Learner</strong>
+            <span>Student Account</span>
+          </div>
+          <i data-lucide="chevron-down"></i>
+        </div>
+
+      </div>
+
+    </aside>
+
+    <!-- MAIN CONTENT -->
+
+    <main class="main-content">
+
+      <header class="topbar">
+
+        <button class="icon-button mobile-menu" id="menu-toggle" aria-label="Open menu">
+          <i data-lucide="menu"></i>
+        </button>
+
+        <div class="breadcrumb">
+          <span>Workspace</span>
+          <i data-lucide="chevron-right"></i>
+          <strong id="page-breadcrumb">Dashboard</strong>
+        </div>
+
+        <div class="topbar-actions">
+
+          <button class="icon-button" id="theme-toggle" aria-label="Toggle theme">
+            <i data-lucide="moon"></i>
+          </button>
+
+          <button class="icon-button" aria-label="Notifications">
+            <i data-lucide="bell"></i>
+          </button>
+
+          <div class="topbar-user">
+            <div class="avatar">A</div>
+          </div>
+
+        </div>
+
+      </header>
+
+      <div class="page-container" id="page-container">
+
+        <!-- DASHBOARD -->
+
+        <section class="page-section active" id="dashboard">
+
+          <div class="welcome-section">
+
+            <div>
+              <div class="eyebrow">
+                <span class="status-dot"></span>
+                YOUR LEARNING JOURNEY STARTS HERE
+              </div>
+
+              <h1>Explore. Learn.<br>
+                <span class="gradient-text">Become Extraordinary.</span>
+              </h1>
+
+              <p>
+                Welcome to your personal learning universe.
+                Discover knowledge, unlock your potential and
+                make every day count.
+              </p>
+            </div>
+
+            <div class="welcome-illustration">
+              <div class="orbit orbit-one"></div>
+              <div class="orbit orbit-two"></div>
+              <div class="planet">
+                <i data-lucide="atom"></i>
+              </div>
+              <span class="floating-star star-one">✦</span>
+              <span class="floating-star star-two">✧</span>
+            </div>
+
+          </div>
+
+          <!-- QUICK STATS -->
+
+          <div class="stats-grid">
+
+            <article class="stat-card">
+              <div class="stat-icon purple">
+                <i data-lucide="book-open"></i>
+              </div>
+              <span>Lessons Completed</span>
+              <strong id="lessons-completed">0</strong>
+              <small>Your learning progress</small>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon blue">
+                <i data-lucide="clock"></i>
+              </div>
+              <span>Study Time</span>
+              <strong id="study-time">0h</strong>
+              <small>Total recorded learning</small>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon orange">
+                <i data-lucide="zap"></i>
+              </div>
+              <span>Experience Points</span>
+              <strong id="xp-points">0 XP</strong>
+              <small>Keep growing every day</small>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon green">
+                <i data-lucide="target"></i>
+              </div>
+              <span>Daily Goal</span>
+              <strong id="daily-goal">0%</strong>
+              <small>Daily learning target</small>
+            </article>
+
+          </div>
+
+          <!-- LEARNING CONTENT -->
+
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">DISCOVER KNOWLEDGE</span>
+              <h2>Choose Your Learning Path</h2>
+              <p>Start learning at your own pace.</p>
+            </div>
+            <button class="text-button" data-page="learning">
+              Explore Library →
+            </button>
+          </div>
+
+          <div class="learning-grid">
+
+            <article class="learning-card science-card">
+              <div class="learning-card-icon">
+                <i data-lucide="flask-conical"></i>
+              </div>
+              <span>DISCOVER THE UNIVERSE</span>
+              <h3>Science</h3>
+              <p>Understand the world through Physics, Chemistry and Biology.</p>
+              <button data-page="learning">Start Exploring →</button>
+            </article>
+
+            <article class="learning-card maths-card">
+              <div class="learning-card-icon">
+                <i data-lucide="calculator"></i>
+              </div>
+              <span>THINK LOGICALLY</span>
+              <h3>Mathematics</h3>
+              <p>Build problem-solving skills with interactive mathematics.</p>
+              <button data-page="learning">Start Exploring →</button>
+            </article>
+
+            <article class="learning-card technology-card">
+              <div class="learning-card-icon">
+                <i data-lucide="code-2"></i>
+              </div>
+              <span>CREATE THE FUTURE</span>
+              <h3>Technology</h3>
+              <p>Explore computers, AI, coding and digital innovation.</p>
+              <button data-page="learning">Start Exploring →</button>
+            </article>
+
+          </div>
+
+          <!-- AI ASSISTANT -->
+
+          <div class="ai-banner">
+
+            <div class="ai-banner-icon">
+              <i data-lucide="sparkles"></i>
+            </div>
+
+            <div>
+              <span>YOUR PERSONAL AI COMPANION</span>
+              <h2>Curiosity has no limits.</h2>
+              <p>Ask questions, explore concepts and understand
+                difficult topics with your AI learning assistant.</p>
+            </div>
+
+            <button class="primary-button" data-page="ai-tutor">
+              Meet Your AI Tutor
+              <i data-lucide="arrow-up-right"></i>
+            </button>
+
+          </div>
+
+          <!-- QUICK ACCESS -->
+
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">KEEP MOVING FORWARD</span>
+              <h2>Your Learning Toolkit</h2>
+            </div>
+          </div>
+
+          <div class="tool-grid">
+
+            <button class="tool-card" data-page="exams">
+              <i data-lucide="clipboard-check"></i>
+              <strong>Practice Tests</strong>
+              <span>Test your knowledge</span>
+            </button>
+
+            <button class="tool-card" data-page="flashcards">
+              <i data-lucide="layers"></i>
+              <strong>Flashcards</strong>
+              <span>Remember better</span>
+            </button>
+
+            <button class="tool-card" data-page="notes">
+              <i data-lucide="notebook-pen"></i>
+              <strong>Smart Notes</strong>
+              <span>Organise your ideas</span>
+            </button>
+
+            <button class="tool-card" data-page="planner">
+              <i data-lucide="calendar-check"></i>
+              <strong>Study Planner</strong>
+              <span>Plan your learning</span>
+            </button>
+
+          </div>
+
+        </section>
+
+        <!-- OTHER MODULES: DYNAMICALLY RENDERED -->
+
+        <section class="page-section" id="ai-tutor">
+          <div class="module-heading">
+            <span class="eyebrow">INTELLIGENT LEARNING</span>
+            <h1>Meet Your AI Tutor</h1>
+            <p>Your learning companion for questions, explanations and discovery.</p>
+          </div>
+          <div id="ai-tutor-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="learning">
+          <div class="module-heading">
+            <span class="eyebrow">KNOWLEDGE LIBRARY</span>
+            <h1>Learning Library</h1>
+            <p>Explore subjects, classes and learning resources.</p>
+          </div>
+          <div id="learning-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="virtual-labs">
+          <div class="module-heading">
+            <span class="eyebrow">EXPERIMENT AND DISCOVER</span>
+            <h1>Virtual Laboratories</h1>
+            <p>Explore interactive scientific concepts.</p>
+          </div>
+          <div id="labs-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="exams">
+          <div class="module-heading">
+            <span class="eyebrow">TEST YOUR KNOWLEDGE</span>
+            <h1>Examination Centre</h1>
+            <p>Practice, evaluate and improve your understanding.</p>
+          </div>
+          <div id="exams-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="flashcards">
+          <div class="module-heading">
+            <span class="eyebrow">SMART REVISION</span>
+            <h1>Flashcards Studio</h1>
+            <p>Revise important concepts through active recall.</p>
+          </div>
+          <div id="flashcards-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="notes">
+          <div class="module-heading">
+            <span class="eyebrow">YOUR KNOWLEDGE SPACE</span>
+            <h1>My Notes</h1>
+            <p>Write, organise and save your learning notes.</p>
+          </div>
+          <div id="notes-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="planner">
+          <div class="module-heading">
+            <span class="eyebrow">PLAN YOUR SUCCESS</span>
+            <h1>Study Planner</h1>
+            <p>Organise your tasks and learning schedule.</p>
+          </div>
+          <div id="planner-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="analytics">
+          <div class="module-heading">
+            <span class="eyebrow">MEASURE YOUR GROWTH</span>
+            <h1>Learning Analytics</h1>
+            <p>Understand your progress and learning patterns.</p>
+          </div>
+          <div id="analytics-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="achievements">
+          <div class="module-heading">
+            <span class="eyebrow">CELEBRATE YOUR PROGRESS</span>
+            <h1>Achievements</h1>
+            <p>Track your learning milestones.</p>
+          </div>
+          <div id="achievements-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="career">
+          <div class="module-heading">
+            <span class="eyebrow">DISCOVER YOUR FUTURE</span>
+            <h1>Career Explorer</h1>
+            <p>Explore different fields, interests and career pathways.</p>
+          </div>
+          <div id="career-content" class="module-content"></div>
+        </section>
+
+        <section class="page-section" id="settings">
+          <div class="module-heading">
+            <span class="eyebrow">PERSONALISE YOUR EXPERIENCE</span>
+            <h1>Settings</h1>
+            <p>Manage your preferences and learning experience.</p>
+          </div>
+          <div id="settings-content" class="module-content"></div>
+        </section>
+
+      </div>
+
+      <footer class="app-footer">
+        <span>© 2026 ANVESHYA AI</span>
+        <span>Built for curious minds. ✦</span>
+      </footer>
+
+    </main>
+
+  </div>
+
+</body>
+</html>
