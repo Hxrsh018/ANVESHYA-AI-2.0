@@ -1,1599 +1,1273 @@
-```javascript
+/* =====================================================
+   ANVESHYA AI 2.0
+   Main Application Controller
+   ===================================================== */
+
 "use strict";
 
-/* ==========================================
-   ANVESHYA AI
-   Main Application Engine
-   Version 1.1 — Improved & Optimised
-========================================== */
-
 const APP = {
-  name: "ANVESHYA AI",
-  version: "1.1",
-  storageKey: "anveshya_app_v1"
+    name: "ANVESHYA AI",
+    storageKey: "anveshya_app_v1"
 };
-
-/* ==========================================
-   1. APPLICATION DATA
-========================================== */
 
 const initialState = {
-  lessons: 0,
-  xp: 0,
-  studyMinutes: 0,
-  dailyGoal: 0,
-  notes: [],
-  tasks: [],
-  completedTasks: [],
-  quizHistory: [],
-  flashcardIndex: 0,
-  theme: "dark",
-  selectedClass: "9",
-  selectedSubject: "Science",
-  selectedPage: "dashboard"
+    lessons: [],
+    xp: 0,
+    studyMinutes: 0,
+    dailyGoal: 60,
+    notes: [],
+    tasks: [],
+    completedTasks: [],
+    quizHistory: [],
+    flashcardIndex: 0,
+    theme: "dark",
+    selectedClass: "9",
+    selectedSubject: "Science",
+    selectedPage: "dashboard"
 };
 
-function loadState() {
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem(APP.storageKey)
-    );
-
-    if (!saved || typeof saved !== "object") {
-      return { ...initialState };
-    }
-
-    return {
-      ...initialState,
-      ...saved,
-      notes: Array.isArray(saved.notes) ? saved.notes : [],
-      tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
-      completedTasks: Array.isArray(saved.completedTasks)
-        ? saved.completedTasks
-        : [],
-      quizHistory: Array.isArray(saved.quizHistory)
-        ? saved.quizHistory
-        : []
-    };
-
-  } catch (error) {
-    console.error("Storage loading failed:", error);
-    return { ...initialState };
-  }
-}
-
 let state = loadState();
+let currentQuizQuestion = null;
+let activeQuiz = false;
+let flashcards = [];
+let flashcardFlipped = false;
 
-function saveState() {
-  try {
-    localStorage.setItem(
-      APP.storageKey,
-      JSON.stringify(state)
-    );
+/* =====================================================
+   1. BASIC HELPERS
+   ===================================================== */
 
-    updateDashboard();
-
-  } catch (error) {
-    console.error("Storage saving failed:", error);
-    notify("Unable to save data. Check browser storage.");
-  }
+function $(id) {
+    return document.getElementById(id);
 }
 
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
+    if (window.AnveshyaUtils) {
+        return AnveshyaUtils.escapeHTML(value);
+    }
+
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
 }
 
-function getElement(id) {
-  return document.getElementById(id);
+function makeId() {
+    return window.AnveshyaUtils
+        ? AnveshyaUtils.generateId()
+        : Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+function notify(message) {
+    const container = $("toastContainer");
+
+    if (!container) {
+        console.log(message);
+        return;
+    }
+
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.textContent = message;
+
+    container.appendChild(toast);
+
+    setTimeout(() => toast.remove(), 3000);
 }
 
 function refreshIcons() {
-  if (window.lucide) {
-    window.lucide.createIcons();
-  }
+    if (window.lucide) {
+        window.lucide.createIcons();
+    }
 }
 
-/* ==========================================
-   2. PAGE NAVIGATION
-========================================== */
+/* =====================================================
+   2. APPLICATION STORAGE
+   ===================================================== */
+
+function loadState() {
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem(APP.storageKey) || "{}"
+        );
+
+        return {
+            ...initialState,
+            ...saved,
+            notes: Array.isArray(saved.notes) ? saved.notes : [],
+            tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
+            lessons: Array.isArray(saved.lessons) ? saved.lessons : [],
+            completedTasks: Array.isArray(saved.completedTasks)
+                ? saved.completedTasks : [],
+            quizHistory: Array.isArray(saved.quizHistory)
+                ? saved.quizHistory : []
+        };
+    } catch (error) {
+        console.error("State loading error:", error);
+        return { ...initialState };
+    }
+}
+
+function saveState() {
+    try {
+        localStorage.setItem(
+            APP.storageKey,
+            JSON.stringify(state)
+        );
+
+        updateDashboard();
+        return true;
+    } catch (error) {
+        console.error("State saving error:", error);
+        notify("Unable to save data.");
+        return false;
+    }
+}
+
+/* =====================================================
+   3. PAGE NAVIGATION
+   ===================================================== */
 
 const pageNames = {
-  dashboard: "Dashboard",
-  "ai-tutor": "AI Tutor",
-  learning: "Learning Library",
-  "virtual-labs": "Virtual Labs",
-  exams: "Exam Centre",
-  flashcards: "Flashcards",
-  notes: "My Notes",
-  planner: "Study Planner",
-  analytics: "Analytics",
-  achievements: "Achievements",
-  career: "Career Explorer",
-  settings: "Settings"
+    dashboard: "Dashboard",
+    "ai-tutor": "AI Tutor",
+    learning: "Learning Universe",
+    "virtual-labs": "Virtual Labs",
+    exams: "Exams & Quizzes",
+    flashcards: "Flashcards",
+    notes: "My Notes",
+    planner: "Study Planner",
+    analytics: "Analytics",
+    achievements: "Achievements",
+    career: "Career Explorer",
+    settings: "Settings"
 };
 
 function navigateTo(page) {
+    if (!pageNames[page]) return;
 
-  if (!pageNames[page]) return;
+    document.querySelectorAll(".page").forEach(section => {
+        section.classList.toggle(
+            "active",
+            section.id === `page-${page}`
+        );
+    });
 
-  document.querySelectorAll(".page-section").forEach(section => {
-    section.classList.toggle(
-      "active",
-      section.id === page
-    );
-  });
+    document.querySelectorAll(".nav-item[data-page]").forEach(button => {
+        button.classList.toggle(
+            "active",
+            button.dataset.page === page
+        );
+    });
 
-  document.querySelectorAll(".nav-item[data-page]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.page === page
-    );
-  });
+    if ($("pageTitle")) {
+        $("pageTitle").textContent = pageNames[page];
+    }
 
-  const breadcrumb = getElement("page-breadcrumb");
+    if ($("pageSubtitle")) {
+        $("pageSubtitle").textContent =
+            page === "dashboard"
+                ? "Welcome to your personal learning universe."
+                : `Explore ${pageNames[page]}.`;
+    }
 
-  if (breadcrumb) {
-    breadcrumb.textContent = pageNames[page];
-  }
+    state.selectedPage = page;
+    saveState();
 
-  state.selectedPage = page;
-  saveState();
-
-  getElement("sidebar")?.classList.remove("open");
-
-  renderModule(page);
-
-  refreshIcons();
-
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth"
-  });
-}
-
-document.addEventListener("click", event => {
-
-  const target = event.target;
-
-  if (!(target instanceof Element)) return;
-
-  const button = target.closest("[data-page]");
-
-  if (button) {
-    navigateTo(button.dataset.page);
-  }
-
-});
-
-/* ==========================================
-   3. THEME SYSTEM
-========================================== */
-
-function applyTheme() {
-
-  document.body.classList.toggle(
-    "light-theme",
-    state.theme === "light"
-  );
-
-  const icon = document.querySelector(
-    "#theme-toggle svg"
-  );
-
-  if (icon) {
-
-    icon.setAttribute(
-      "data-lucide",
-      state.theme === "light" ? "sun" : "moon"
-    );
-
+    closeSidebar();
+    renderPage(page);
     refreshIcons();
-  }
 
+    window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-getElement("theme-toggle")?.addEventListener("click", () => {
-
-  state.theme =
-    state.theme === "dark" ? "light" : "dark";
-
-  saveState();
-  applyTheme();
-
-  notify("Theme updated.");
-
-});
-
-/* ==========================================
-   4. MOBILE SIDEBAR
-========================================== */
-
-getElement("menu-toggle")?.addEventListener("click", () => {
-
-  getElement("sidebar")?.classList.toggle("open");
-
-});
-
-document.addEventListener("click", event => {
-
-  const sidebar = getElement("sidebar");
-  const menu = getElement("menu-toggle");
-
-  if (
-    !sidebar ||
-    !menu ||
-    !(event.target instanceof Node)
-  ) return;
-
-  if (
-    window.innerWidth <= 760 &&
-    sidebar.classList.contains("open") &&
-    !sidebar.contains(event.target) &&
-    !menu.contains(event.target)
-  ) {
-    sidebar.classList.remove("open");
-  }
-
-});
-
-/* ==========================================
-   5. DASHBOARD STATISTICS
-========================================== */
-
-function updateDashboard() {
-
-  const lessons = getElement("lessons-completed");
-  const studyTime = getElement("study-time");
-  const xp = getElement("xp-points");
-  const goal = getElement("daily-goal");
-
-  if (lessons) {
-    lessons.textContent = state.lessons;
-  }
-
-  if (studyTime) {
-
-    const hours = Math.floor(state.studyMinutes / 60);
-    const minutes = state.studyMinutes % 60;
-
-    studyTime.textContent = `${hours}h ${minutes}m`;
-  }
-
-  if (xp) {
-    xp.textContent = `${state.xp} XP`;
-  }
-
-  if (goal) {
-    goal.textContent = `${Math.min(100, state.dailyGoal)}%`;
-  }
-
-}
-
-function completeLesson() {
-
-  state.lessons++;
-  state.xp += 20;
-
-  state.dailyGoal = Math.min(
-    100,
-    state.dailyGoal + 10
-  );
-
-  saveState();
-
-  notify("Lesson completed! +20 XP");
-
-}
-
-/* ==========================================
-   6. NOTIFICATION SYSTEM
-========================================== */
-
-let toastTimeout;
-
-function notify(message) {
-
-  let toast = getElement("app-toast");
-
-  if (!toast) {
-
-    toast = document.createElement("div");
-    toast.id = "app-toast";
-
-    Object.assign(toast.style, {
-      position: "fixed",
-      bottom: "25px",
-      right: "25px",
-      zIndex: "9999",
-      padding: "14px 20px",
-      background: "#182642",
-      color: "#ffffff",
-      border: "1px solid #9875ff",
-      borderRadius: "12px",
-      fontSize: "12px",
-      boxShadow: "0 10px 30px #0005",
-      maxWidth: "calc(100vw - 40px)"
-    });
-
-    document.body.appendChild(toast);
-
-  }
-
-  toast.textContent = message;
-  toast.style.display = "block";
-
-  clearTimeout(toastTimeout);
-
-  toastTimeout = setTimeout(() => {
-    toast.style.display = "none";
-  }, 2800);
-
-}
-
-/* ==========================================
-   7. MODULE RENDERING
-========================================== */
-
-function renderModule(page) {
-
-  const renderers = {
-
-    "ai-tutor": renderAITutor,
-    learning: renderLearning,
-    "virtual-labs": renderLabs,
-    exams: renderExams,
-    flashcards: renderFlashcards,
-    notes: renderNotes,
-    planner: renderPlanner,
-    analytics: renderAnalytics,
-    achievements: renderAchievements,
-    career: renderCareer,
-    settings: renderSettings
-
-  };
-
-  if (renderers[page]) {
-    renderers[page]();
-  }
-
-}
-
-function moduleCard(content) {
-
-  return `
-    <div class="module-card">
-      ${content}
-    </div>
-  `;
-
-}
-
-/* ==========================================
-   8. AI TUTOR
-========================================== */
-
-function renderAITutor() {
-
-  const root = getElement("ai-tutor-content");
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <div class="ai-banner-icon">
-        <i data-lucide="sparkles"></i>
-      </div>
-
-      <h2>ANVESHYA AI Assistant</h2>
-
-      <p>
-        Ask questions about Science, Mathematics,
-        Technology and other learning topics.
-      </p>
-
-      <div class="ai-status">
-        <span class="status-dot"></span>
-        Secure AI backend not connected
-      </div>
-
-      <label for="ai-question">Your question</label>
-
-      <textarea
-        id="ai-question"
-        placeholder="Example: Explain photosynthesis in simple words..."
-        rows="5"
-        style="width:100%;margin:12px 0;padding:14px;
-        background:var(--surface);color:var(--text);
-        border:1px solid var(--line);border-radius:12px;
-        resize:vertical;"
-      ></textarea>
-
-      <button class="primary-button" id="ask-ai">
-        <i data-lucide="send"></i>
-        Ask AI
-      </button>
-
-      <div id="ai-response" aria-live="polite"></div>
-
-    </div>
-
-    <div class="module-card" style="margin-top:16px">
-
-      <h3>AI Tutor Capabilities</h3>
-
-      <p>
-        Concept explanations, doubt solving,
-        summaries, practice questions and
-        personalised learning.
-      </p>
-
-    </div>
-  `;
-
-  getElement("ask-ai")?.addEventListener("click", () => {
-
-    const question = getElement("ai-question")?.value.trim();
-
-    if (!question) {
-      notify("Please enter your question first.");
-      return;
-    }
-
-    getElement("ai-response").innerHTML = `
-      <div class="module-card" style="margin-top:15px">
-
-        <strong>AI connection required</strong>
-
-        <p>
-          Your question has not been sent.
-          A secure AI backend needs to be configured
-          before live AI responses are available.
-        </p>
-
-      </div>
-    `;
-
-  });
-
-  refreshIcons();
-
-}
-
-/* ==========================================
-   9. LEARNING LIBRARY
-========================================== */
-
-const subjects = {
-
-  "1": ["English", "Mathematics", "Environmental Studies"],
-  "2": ["English", "Mathematics", "Environmental Studies"],
-  "3": ["English", "Mathematics", "Environmental Studies"],
-  "4": ["English", "Mathematics", "Environmental Studies"],
-  "5": ["English", "Mathematics", "Environmental Studies"],
-
-  "6": ["Mathematics", "Science", "Social Science", "English"],
-  "7": ["Mathematics", "Science", "Social Science", "English"],
-  "8": ["Mathematics", "Science", "Social Science", "English"],
-  "9": ["Mathematics", "Science", "Social Science", "English"],
-  "10": ["Mathematics", "Science", "Social Science", "English"],
-
-  "11": [
-    "Physics",
-    "Chemistry",
-    "Biology",
-    "Mathematics",
-    "Accountancy",
-    "Economics",
-    "Business Studies",
-    "History",
-    "Political Science",
-    "Geography",
-    "English"
-  ],
-
-  "12": [
-    "Physics",
-    "Chemistry",
-    "Biology",
-    "Mathematics",
-    "Accountancy",
-    "Economics",
-    "Business Studies",
-    "History",
-    "Political Science",
-    "Geography",
-    "English"
-  ]
-
-};
-
-function renderLearning() {
-
-  const root = getElement("learning-content");
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <h2>Select Your Class</h2>
-
-      <select
-        id="class-select"
-        style="padding:12px;width:100%;max-width:300px;
-        background:var(--surface);color:var(--text);
-        border:1px solid var(--line);border-radius:10px;"
-      >
-
-        ${Object.keys(subjects).map(classNumber => `
-
-          <option
-            value="${classNumber}"
-            ${state.selectedClass === classNumber ? "selected" : ""}
-          >
-            Class ${classNumber}
-          </option>
-
-        `).join("")}
-
-      </select>
-
-      <div id="subject-list" style="margin-top:22px"></div>
-
-    </div>
-  `;
-
-  getElement("class-select").addEventListener("change", event => {
-
-    state.selectedClass = event.target.value;
-    saveState();
-
-    renderSubjects();
-
-  });
-
-  renderSubjects();
-
-}
-
-function renderSubjects() {
-
-  const root = getElement("subject-list");
-
-  if (!root) return;
-
-  const classNumber = state.selectedClass;
-
-  root.innerHTML = `
-    <h3>Subjects - Class ${escapeHTML(classNumber)}</h3>
-
-    <div class="tool-grid">
-
-      ${subjects[classNumber].map(subject => `
-
-        <button
-          class="tool-card subject-button"
-          data-subject="${escapeHTML(subject)}"
-        >
-
-          <i data-lucide="book-open"></i>
-
-          <strong>${escapeHTML(subject)}</strong>
-
-          <span>Explore subject</span>
-
-        </button>
-
-      `).join("")}
-
-    </div>
-
-    <div id="subject-details" style="margin-top:22px"></div>
-  `;
-
-  root.querySelectorAll(".subject-button").forEach(button => {
-
-    button.addEventListener("click", () => {
-
-      state.selectedSubject = button.dataset.subject;
-      saveState();
-
-      getElement("subject-details").innerHTML = `
-        <div class="module-card">
-
-          <h3>${escapeHTML(state.selectedSubject)}</h3>
-
-          <p>Class ${escapeHTML(classNumber)}</p>
-
-          <p>
-            Chapter content will be populated from
-            a verified curriculum dataset.
-          </p>
-
-        </div>
-      `;
-
-    });
-
-  });
-
-  refreshIcons();
-
-}
-
-/* ==========================================
-   10. VIRTUAL LABS
-========================================== */
-
-function renderLabs() {
-
-  const root = getElement("labs-content");
-
-  if (!root) return;
-
-  const labs = [
-
-    ["Physics Lab", "Explore motion, forces and energy", "atom"],
-    ["Chemistry Lab", "Explore matter and reactions", "flask-conical"],
-    ["Biology Lab", "Explore cells and living organisms", "microscope"],
-    ["Mathematics Lab", "Explore shapes and patterns", "calculator"]
-
-  ];
-
-  root.innerHTML = `
-    <div class="learning-grid">
-
-      ${labs.map(lab => `
-
-        <div class="module-card">
-
-          <i data-lucide="${lab[2]}"></i>
-
-          <h3>${lab[0]}</h3>
-
-          <p>${lab[1]}</p>
-
-          <span class="eyebrow">
-            SIMULATIONS TO BE DEVELOPED
-          </span>
-
-        </div>
-
-      `).join("")}
-
-    </div>
-  `;
-
-  refreshIcons();
-
-}
-
-/* ==========================================
-   11. QUIZ SYSTEM
-========================================== */
-
-const quizQuestions = [
-
-  {
-    question: "Which planet is known as the Red Planet?",
-    options: ["Earth", "Mars", "Venus", "Jupiter"],
-    answer: 1,
-    explanation: "Mars appears reddish because of iron oxide on its surface."
-  },
-
-  {
-    question: "What is the chemical symbol of water?",
-    options: ["CO2", "O2", "H2O", "NaCl"],
-    answer: 2,
-    explanation: "A water molecule contains two hydrogen atoms and one oxygen atom."
-  },
-
-  {
-    question: "How many sides does a triangle have?",
-    options: ["2", "3", "4", "5"],
-    answer: 1,
-    explanation: "A triangle is a polygon with three sides."
-  }
-
-];
-
-let currentQuestion = 0;
-let quizScore = 0;
-let quizFinished = false;
-
-function renderExams() {
-
-  currentQuestion = 0;
-  quizScore = 0;
-  quizFinished = false;
-
-  const root = getElement("exams-content");
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <h2>Knowledge Challenge</h2>
-
-      <p>
-        Answer three practice questions and
-        check your score.
-      </p>
-
-      <div id="quiz-area"></div>
-
-      <button class="primary-button" id="start-quiz">
-        Start Quiz
-      </button>
-
-    </div>
-  `;
-
-  getElement("start-quiz").addEventListener("click", () => {
-
-    getElement("start-quiz").style.display = "none";
-
-    showQuestion();
-
-  });
-
-}
-
-function showQuestion() {
-
-  const root = getElement("quiz-area");
-
-  if (!root) return;
-
-  if (currentQuestion >= quizQuestions.length) {
-
-    finishQuiz();
-    return;
-
-  }
-
-  const question = quizQuestions[currentQuestion];
-
-  root.innerHTML = `
-    <p>
-      Question ${currentQuestion + 1}
-      of ${quizQuestions.length}
-    </p>
-
-    <h3>${escapeHTML(question.question)}</h3>
-
-    <div id="quiz-options" class="tool-grid">
-
-      ${question.options.map((option, index) => `
-
-        <button
-          class="tool-card quiz-option"
-          data-answer="${index}"
-        >
-          ${escapeHTML(option)}
-        </button>
-
-      `).join("")}
-
-    </div>
-
-    <div id="quiz-feedback" aria-live="polite"></div>
-  `;
-
-  root.querySelectorAll(".quiz-option").forEach(button => {
-
-    button.addEventListener("click", () => {
-
-      if (quizFinished) return;
-
-      const selected = Number(button.dataset.answer);
-
-      const correct = selected === question.answer;
-
-      if (correct) quizScore++;
-
-      root.querySelectorAll(".quiz-option").forEach(option => {
-        option.disabled = true;
-      });
-
-      getElement("quiz-feedback").innerHTML = `
-        <div class="module-card" style="margin-top:15px">
-
-          <strong>
-            ${correct ? "Correct answer!" : "Not quite!"}
-          </strong>
-
-          <p>${escapeHTML(question.explanation)}</p>
-
-          <button class="primary-button" id="next-question">
-
-            ${currentQuestion === quizQuestions.length - 1
-              ? "See Results"
-              : "Next Question"}
-
-          </button>
-
-        </div>
-      `;
-
-      getElement("next-question").addEventListener("click", () => {
-
-        currentQuestion++;
-        showQuestion();
-
-      });
-
-    });
-
-  });
-
-}
-
-function finishQuiz() {
-
-  if (quizFinished) return;
-
-  quizFinished = true;
-
-  const root = getElement("quiz-area");
-
-  if (!root) return;
-
-  const earnedXP = quizScore * 10;
-
-  state.xp += earnedXP;
-
-  state.quizHistory.push({
-
-    score: quizScore,
-    total: quizQuestions.length,
-    date: new Date().toISOString()
-
-  });
-
-  saveState();
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <h2>Quiz Completed!</h2>
-
-      <h1>${quizScore} / ${quizQuestions.length}</h1>
-
-      <p>You earned ${earnedXP} XP.</p>
-
-      <button class="primary-button" id="restart-quiz">
-        Try Again
-      </button>
-
-    </div>
-  `;
-
-  getElement("restart-quiz").addEventListener(
-    "click",
-    renderExams
-  );
-
-}
-
-/* ==========================================
-   12. FLASHCARDS
-========================================== */
-
-const flashcards = [
-
-  {
-    front: "What is photosynthesis?",
-    back: "The process by which green plants use sunlight to make food."
-  },
-
-  {
-    front: "What is a prime number?",
-    back: "A whole number greater than 1 with exactly two positive factors."
-  },
-
-  {
-    front: "What is gravity?",
-    back: "The attractive force between objects that have mass."
-  }
-
-];
-
-function renderFlashcards() {
-
-  const root = getElement("flashcards-content");
-
-  if (!root) return;
-
-  const index =
-    state.flashcardIndex % flashcards.length;
-
-  const card = flashcards[index];
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <span class="eyebrow">
-        CARD ${index + 1} / ${flashcards.length}
-      </span>
-
-      <div
-        id="flashcard"
-        style="padding:45px 20px;text-align:center;
-        border:1px solid var(--line);border-radius:15px;
-        background:var(--surface);margin:20px 0;"
-      >
-
-        <h2 id="flashcard-text">
-          ${escapeHTML(card.front)}
-        </h2>
-
-        <p>Tap reveal to see the answer.</p>
-
-      </div>
-
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-
-        <button class="primary-button" id="reveal-card">
-          Reveal Answer
-        </button>
-
-        <button class="primary-button" id="next-card">
-          Next Card
-        </button>
-
-      </div>
-
-    </div>
-  `;
-
-  getElement("reveal-card").addEventListener("click", () => {
-
-    getElement("flashcard-text").textContent = card.back;
-
-  });
-
-  getElement("next-card").addEventListener("click", () => {
-
-    state.flashcardIndex =
-      (state.flashcardIndex + 1) % flashcards.length;
-
-    saveState();
-    renderFlashcards();
-
-  });
-
-}
-
-/* ==========================================
-   13. NOTES SYSTEM
-========================================== */
-
-function renderNotes() {
-
-  const root = getElement("notes-content");
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <h2>Create a Note</h2>
-
-      <input
-        id="note-title"
-        placeholder="Note title"
-        maxlength="100"
-        style="width:100%;padding:12px;margin-bottom:12px;
-        border:1px solid var(--line);border-radius:10px;
-        background:var(--surface);color:var(--text);"
-      >
-
-      <textarea
-        id="note-body"
-        placeholder="Write your learning notes here..."
-        rows="6"
-        style="width:100%;padding:12px;
-        border:1px solid var(--line);border-radius:10px;
-        background:var(--surface);color:var(--text);"
-      ></textarea>
-
-      <button
-        class="primary-button"
-        id="save-note"
-        style="margin-top:12px"
-      >
-        Save Note
-      </button>
-
-    </div>
-
-    <div id="notes-list" style="margin-top:20px"></div>
-  `;
-
-  getElement("save-note").addEventListener("click", () => {
-
-    const title = getElement("note-title").value.trim();
-    const body = getElement("note-body").value.trim();
-
-    if (!title || !body) {
-
-      notify("Enter both title and note content.");
-      return;
-
-    }
-
-    state.notes.push({
-
-      id: crypto.randomUUID(),
-      title,
-      body,
-      createdAt: new Date().toISOString()
-
-    });
-
-    saveState();
-    renderNotes();
-
-    notify("Note saved successfully!");
-
-  });
-
-  const list = getElement("notes-list");
-
-  list.innerHTML = state.notes.map(note => `
-
-    <div class="module-card" style="margin-bottom:12px">
-
-      <h3>${escapeHTML(note.title)}</h3>
-
-      <p style="white-space:pre-wrap">
-        ${escapeHTML(note.body)}
-      </p>
-
-      <button
-        class="text-button"
-        data-delete-note="${escapeHTML(note.id)}"
-      >
-        Delete Note
-      </button>
-
-    </div>
-
-  `).join("") || "<p>No notes yet. Create your first note!</p>";
-
-  list.querySelectorAll("[data-delete-note]").forEach(button => {
-
-    button.addEventListener("click", () => {
-
-      state.notes = state.notes.filter(
-        note => note.id !== button.dataset.deleteNote
-      );
-
-      saveState();
-      renderNotes();
-
-      notify("Note deleted.");
-
-    });
-
-  });
-
-}
-
-/* ==========================================
-   14. STUDY PLANNER
-========================================== */
-
-function renderPlanner() {
-
-  const root = getElement("planner-content");
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <h2>Add Study Task</h2>
-
-      <input
-        id="task-input"
-        placeholder="Example: Revise Mathematics"
-        maxlength="150"
-        style="width:100%;padding:12px;margin-bottom:12px;
-        background:var(--surface);color:var(--text);
-        border:1px solid var(--line);border-radius:10px;"
-      >
-
-      <input
-        id="task-date"
-        type="date"
-        style="padding:12px;background:var(--surface);
-        color:var(--text);border:1px solid var(--line);
-        border-radius:10px;"
-      >
-
-      <button
-        class="primary-button"
-        id="add-task"
-        style="margin-left:8px"
-      >
-        Add Task
-      </button>
-
-    </div>
-
-    <div id="task-list" style="margin-top:20px"></div>
-  `;
-
-  getElement("add-task").addEventListener("click", () => {
-
-    const input = getElement("task-input");
-    const date = getElement("task-date");
-
-    if (!input.value.trim()) {
-
-      notify("Enter a task first.");
-      return;
-
-    }
-
-    state.tasks.push({
-
-      id: crypto.randomUUID(),
-      title: input.value.trim(),
-      date: date.value,
-      completed: false
-
-    });
-
-    saveState();
-    renderPlanner();
-
-    notify("Task added!");
-
-  });
-
-  renderTaskList();
-
-}
-
-function renderTaskList() {
-
-  const list = getElement("task-list");
-
-  if (!list) return;
-
-  list.innerHTML = state.tasks.map(task => `
-
-    <div
-      class="module-card"
-      style="display:flex;align-items:center;
-      gap:12px;margin-bottom:10px"
-    >
-
-      <input
-        type="checkbox"
-        data-task="${escapeHTML(task.id)}"
-        ${task.completed ? "checked" : ""}
-      >
-
-      <div style="flex:1">
-
-        <strong style="${
-          task.completed ? "text-decoration:line-through" : ""
-        }">
-
-          ${escapeHTML(task.title)}
-
-        </strong>
-
-        <p>${escapeHTML(task.date || "No deadline")}</p>
-
-      </div>
-
-      <button
-        class="text-button"
-        data-remove-task="${escapeHTML(task.id)}"
-      >
-        Delete
-      </button>
-
-    </div>
-
-  `).join("") || "<p>No tasks added yet.</p>";
-
-  list.querySelectorAll("[data-task]").forEach(input => {
-
-    input.addEventListener("change", () => {
-
-      const task = state.tasks.find(
-        item => item.id === input.dataset.task
-      );
-
-      if (!task) return;
-
-      task.completed = input.checked;
-
-      saveState();
-      renderTaskList();
-
-    });
-
-  });
-
-  list.querySelectorAll("[data-remove-task]").forEach(button => {
-
-    button.addEventListener("click", () => {
-
-      state.tasks = state.tasks.filter(
-        task => task.id !== button.dataset.removeTask
-      );
-
-      saveState();
-      renderTaskList();
-
-      notify("Task deleted.");
-
-    });
-
-  });
-
-}
-
-/* ==========================================
-   15. ANALYTICS
-========================================== */
-
-function renderAnalytics() {
-
-  const root = getElement("analytics-content");
-
-  if (!root) return;
-
-  const total = state.quizHistory.length;
-
-  const average = total
-    ? Math.round(
-        state.quizHistory.reduce(
-          (sum, quiz) =>
-            sum + quiz.score / quiz.total * 100,
-          0
-        ) / total
-      )
-    : 0;
-
-  const completed = state.tasks.filter(
-    task => task.completed
-  ).length;
-
-  root.innerHTML = `
-    <div class="stats-grid">
-
-      <div class="stat-card">
-        <span>Lessons Completed</span>
-        <strong>${state.lessons}</strong>
-      </div>
-
-      <div class="stat-card">
-        <span>Total XP</span>
-        <strong>${state.xp}</strong>
-      </div>
-
-      <div class="stat-card">
-        <span>Study Minutes</span>
-        <strong>${state.studyMinutes}</strong>
-      </div>
-
-      <div class="stat-card">
-        <span>Average Quiz Score</span>
-        <strong>${average}%</strong>
-      </div>
-
-    </div>
-
-    <div class="module-card">
-
-      <h3>Learning Overview</h3>
-
-      <p>Quiz attempts: ${total}</p>
-
-      <p>Saved notes: ${state.notes.length}</p>
-
-      <p>Study tasks: ${state.tasks.length}</p>
-
-      <p>Completed tasks: ${completed}</p>
-
-      <p>
-        Task completion:
-        ${
-          state.tasks.length
-            ? Math.round(completed / state.tasks.length * 100)
-            : 0
-        }%
-      </p>
-
-    </div>
-  `;
-
-}
-
-/* ==========================================
-   16. ACHIEVEMENTS
-========================================== */
-
-function renderAchievements() {
-
-  const root = getElement("achievements-content");
-
-  if (!root) return;
-
-  const badges = [
-
-    ["First Steps", "Complete your first lesson", state.lessons >= 1],
-
-    ["Knowledge Seeker", "Earn 100 XP", state.xp >= 100],
-
-    ["Note Maker", "Create your first note", state.notes.length >= 1],
-
-    ["Quiz Explorer", "Complete your first quiz", state.quizHistory.length >= 1],
-
-    ["Dedicated Learner", "Complete 10 lessons", state.lessons >= 10]
-
-  ];
-
-  root.innerHTML = `
-    <div class="learning-grid">
-
-      ${badges.map(badge => `
-
-        <div class="module-card">
-
-          <i
-            data-lucide="award"
-            style="color:${badge[2] ? "#50d6a0" : "#8b94a9"}"
-          ></i>
-
-          <h3>${badge[0]}</h3>
-
-          <p>${badge[1]}</p>
-
-          <strong>
-            ${badge[2] ? "UNLOCKED" : "LOCKED"}
-          </strong>
-
-        </div>
-
-      `).join("")}
-
-    </div>
-  `;
-
-  refreshIcons();
-
-}
-
-/* ==========================================
-   17. CAREER EXPLORER
-========================================== */
-
-function renderCareer() {
-
-  const root = getElement("career-content");
-
-  if (!root) return;
-
-  const careers = [
-
-    ["Engineering", "Technology, mathematics and problem solving."],
-
-    ["Medicine", "Healthcare, biology and human sciences."],
-
-    ["Research", "Scientific discovery and innovation."],
-
-    ["Design", "Creativity, communication and visual thinking."],
-
-    ["Business", "Management, finance and entrepreneurship."],
-
-    ["Humanities", "Society, culture, history and public policy."]
-
-  ];
-
-  root.innerHTML = `
-    <div class="learning-grid">
-
-      ${careers.map(career => `
-
-        <div class="module-card">
-
-          <h3>${career[0]}</h3>
-
-          <p>${career[1]}</p>
-
-        </div>
-
-      `).join("")}
-
-    </div>
-  `;
-
-}
-
-/* ==========================================
-   18. SETTINGS
-========================================== */
-
-function renderSettings() {
-
-  const root = getElement("settings-content");
-
-  if (!root) return;
-
-  root.innerHTML = `
-    <div class="module-card">
-
-      <h2>Appearance</h2>
-
-      <p>Choose your preferred interface theme.</p>
-
-      <button class="primary-button" id="settings-theme">
-        Switch Theme
-      </button>
-
-      <hr style="border-color:var(--line);margin:25px 0">
-
-      <h2>Learning Data</h2>
-
-      <p>
-        Your learning data is stored locally
-        in this browser.
-      </p>
-
-      <button class="primary-button" id="export-data">
-        Export My Data
-      </button>
-
-      <button
-        class="primary-button"
-        id="reset-data"
-        style="background:#a33b55;margin-left:8px"
-      >
-        Reset All Data
-      </button>
-
-    </div>
-  `;
-
-  getElement("settings-theme").addEventListener("click", () => {
-
-    state.theme =
-      state.theme === "dark" ? "light" : "dark";
-
-    saveState();
-    applyTheme();
-    renderSettings();
-
-  });
-
-  getElement("export-data").addEventListener("click", () => {
-
-    try {
-
-      const blob = new Blob(
-        [JSON.stringify(state, null, 2)],
-        { type: "application/json" }
-      );
-
-      const url = URL.createObjectURL(blob);
-
-      const anchor = document.createElement("a");
-
-      anchor.href = url;
-      anchor.download = "anveshya-learning-data.json";
-
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-      notify("Data export started.");
-
-    } catch (error) {
-
-      console.error(error);
-      notify("Unable to export data.");
-
-    }
-
-  });
-
-  getElement("reset-data").addEventListener("click", () => {
-
-    if (!confirm(
-      "Are you sure you want to erase all your saved learning data?"
-    )) {
-      return;
-    }
-
-    state = {
-      ...initialState,
-      notes: [],
-      tasks: [],
-      completedTasks: [],
-      quizHistory: []
+function renderPage(page) {
+    const renderers = {
+        dashboard: updateDashboard,
+        learning: renderLearning,
+        "virtual-labs": renderLabs,
+        exams: renderQuizWelcome,
+        flashcards: renderFlashcards,
+        notes: renderNotes,
+        planner: renderTasks,
+        analytics: renderAnalytics,
+        achievements: renderAchievements,
+        career: renderCareer
     };
 
-    saveState();
-    applyTheme();
+    if (renderers[page]) {
+        renderers[page]();
+    }
 
-    navigateTo("dashboard");
-
-    notify("Learning data reset.");
-
-  });
-
+    if (page === "ai-tutor") {
+        renderTutorSuggestions();
+    }
 }
 
-/* ==========================================
-   19. APPLICATION INITIALISATION
-========================================== */
+/* =====================================================
+   4. THEME
+   ===================================================== */
+
+function applyTheme() {
+    document.body.classList.toggle(
+        "light-theme",
+        state.theme === "light"
+    );
+}
+
+function toggleTheme() {
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    applyTheme();
+    saveState();
+    notify("Theme updated.");
+}
+
+/* =====================================================
+   5. MOBILE SIDEBAR
+   ===================================================== */
+
+function openSidebar() {
+    $("sidebar")?.classList.add("open");
+    $("sidebarOverlay")?.classList.add("active");
+}
+
+function closeSidebar() {
+    $("sidebar")?.classList.remove("open");
+    $("sidebarOverlay")?.classList.remove("active");
+}
+
+/* =====================================================
+   6. DASHBOARD
+   ===================================================== */
+
+function updateDashboard() {
+    const lessonCount = state.lessons.length;
+    const minutes = Number(state.studyMinutes) || 0;
+    const xp = Number(state.xp) || 0;
+
+    const values = {
+        statLessons: lessonCount,
+        statMinutes: minutes,
+        statXP: xp,
+        statGoal: Math.min(
+            100,
+            Math.round((minutes / Math.max(1, state.dailyGoal)) * 100)
+        ) + "%",
+        topbarXP: xp + " XP"
+    };
+
+    Object.entries(values).forEach(([id, value]) => {
+        if ($(id)) $(id).textContent = value;
+    });
+
+    const learning = $("continueLearning");
+
+    if (learning) {
+        learning.innerHTML = lessonCount
+            ? `<p>${lessonCount} lessons completed. Keep learning!</p>`
+            : `<p class="empty-state">Start exploring the Learning Universe.</p>`;
+    }
+
+    const tasks = $("dashboardTasks");
+
+    if (tasks) {
+        const pending = state.tasks.filter(task => !task.completed);
+
+        tasks.innerHTML = pending.length
+            ? pending.slice(0, 4).map(task =>
+                `<p class="task-preview">${escapeHTML(task.title)}</p>`
+            ).join("")
+            : `<p class="empty-state">No pending tasks. Great work!</p>`;
+    }
+}
+
+function completeLesson(lessonId) {
+    if (!state.lessons.includes(lessonId)) {
+        state.lessons.push(lessonId);
+        state.xp += 10;
+        saveState();
+        notify("Lesson completed! +10 XP");
+    }
+}
+
+/* =====================================================
+   7. LEARNING UNIVERSE - DATABASE CONNECTION
+   ===================================================== */
+
+function getDatabase() {
+    return window.ANVESHYA_DATA || null;
+}
+
+function getSubjectsForClass(classNumber) {
+    const db = getDatabase();
+
+    if (!db) return [];
+
+    const classInfo = db.getClass
+        ? db.getClass(classNumber)
+        : db.classes?.[String(classNumber)];
+
+    if (!classInfo) return [];
+
+    if (Array.isArray(classInfo.subjects)) {
+        return classInfo.subjects;
+    }
+
+    if (classInfo.streams && typeof classInfo.streams === "object") {
+        return [...new Set(
+            Object.values(classInfo.streams).flat()
+        )];
+    }
+
+    return [];
+}
+
+function updateSubjectOptions() {
+    const selector = $("subjectSelector");
+    if (!selector) return;
+
+    const subjects = getSubjectsForClass(state.selectedClass);
+
+    if (!subjects.length) return;
+
+    selector.innerHTML = subjects.map(subject =>
+        `<option value="${escapeHTML(subject)}">${escapeHTML(subject)}</option>`
+    ).join("");
+
+    if (subjects.includes(state.selectedSubject)) {
+        selector.value = state.selectedSubject;
+    } else {
+        state.selectedSubject = subjects[0];
+        selector.value = subjects[0];
+    }
+}
+
+function renderLearning() {
+    const db = getDatabase();
+    const container = $("learningContent");
+
+    if (!container) return;
+
+    if (!db) {
+        container.innerHTML = "<p>Educational database unavailable.</p>";
+        return;
+    }
+
+    const lessons = db.getLessons(
+        state.selectedClass,
+        state.selectedSubject
+    );
+
+    if (!lessons.length) {
+        container.innerHTML = `
+            <div class="content-card">
+                <h3>${escapeHTML(state.selectedSubject)}</h3>
+                <p>
+                    Learning content for Class
+                    ${escapeHTML(state.selectedClass)}
+                    is not available in the current starter database.
+                </p>
+                <p>More lessons can be added to data.js.</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = lessons.map(lesson => `
+        <article class="content-card lesson-card">
+            <span class="eyebrow">${escapeHTML(lesson.category || "LESSON")}</span>
+            <h3>${escapeHTML(lesson.title)}</h3>
+            <p>${escapeHTML(lesson.difficulty || "Learning resource")}</p>
+            <p>${Number(lesson.estimatedMinutes) || 0} minutes</p>
+
+            <h4>Topics</h4>
+            <ul>
+                ${(lesson.topics || []).map(topic =>
+                    `<li>${escapeHTML(topic)}</li>`
+                ).join("")}
+            </ul>
+
+            <button class="primary-btn"
+                data-complete-lesson="${escapeHTML(lesson.id)}">
+                Mark as completed
+            </button>
+        </article>
+    `).join("");
+
+    refreshIcons();
+}
+
+/* =====================================================
+   8. VIRTUAL LABS
+   ===================================================== */
+
+function renderLabs() {
+    const container = $("labsContainer");
+
+    if (!container || !window.AnveshyaLabs) return;
+
+    const labs = AnveshyaLabs.getAll();
+    const stats = AnveshyaLabs.getStats();
+
+    container.innerHTML = `
+        <div class="content-card">
+            <h3>Lab Progress</h3>
+            <p>${stats.completed} of ${stats.total} activities completed</p>
+            <p>${stats.percentage}% progress</p>
+        </div>
+
+        ${labs.map(lab => `
+            <article class="content-card lab-card">
+                <span class="eyebrow">${escapeHTML(lab.subject)}</span>
+                <h3>${escapeHTML(lab.title)}</h3>
+                <p>${escapeHTML(lab.description)}</p>
+                <p>Level: ${escapeHTML(lab.level)}</p>
+                <p>Duration: ${escapeHTML(lab.duration)}</p>
+
+                <h4>Concepts</h4>
+                <ul>
+                    ${lab.concepts.map(concept =>
+                        `<li>${escapeHTML(concept)}</li>`
+                    ).join("")}
+                </ul>
+
+                <button class="primary-btn"
+                    data-lab-start="${escapeHTML(lab.id)}">
+                    Open Activity
+                </button>
+            </article>
+        `).join("")}
+    `;
+
+    refreshIcons();
+}
+
+function openLab(id) {
+    const result = AnveshyaLabs.start(id);
+
+    if (!result.success) {
+        notify(result.message);
+        return;
+    }
+
+    const lab = result.experiment;
+
+    const container = $("labsContainer");
+
+    container.innerHTML = `
+        <div class="content-card">
+            <button class="secondary-btn" id="backToLabs">
+                ← Back to Labs
+            </button>
+
+            <h2>${escapeHTML(lab.title)}</h2>
+            <p>${escapeHTML(lab.description)}</p>
+
+            <h3>Activity Instructions</h3>
+
+            <ol>
+                ${lab.instructions.map(step =>
+                    `<li>${escapeHTML(step)}</li>`
+                ).join("")}
+            </ol>
+
+            <p>
+                This is a guided learning activity.
+                Interactive scientific simulations can be added next.
+            </p>
+
+            <button class="primary-btn"
+                data-lab-complete="${escapeHTML(lab.id)}">
+                Mark Activity Complete
+            </button>
+        </div>
+    `;
+
+    refreshIcons();
+}
+
+/* =====================================================
+   9. QUIZ ENGINE CONNECTION
+   ===================================================== */
+
+function getQuizQuestions() {
+    const db = getDatabase();
+
+    if (!db) return [];
+
+    const questions = db.getQuestions(
+        state.selectedClass,
+        state.selectedSubject
+    );
+
+    // Convert database correctAnswer into quiz.js answer field.
+    return questions.map(question => ({
+        ...question,
+        answer: question.correctAnswer
+    }));
+}
+
+function renderQuizWelcome() {
+    const container = $("quizContainer");
+
+    if (!container) return;
+
+    activeQuiz = false;
+
+    container.innerHTML = `
+        <div class="quiz-welcome">
+            <h3>Ready to challenge yourself?</h3>
+            <p>
+                Class ${escapeHTML(state.selectedClass)}
+                • ${escapeHTML(state.selectedSubject)}
+            </p>
+            <button class="primary-btn" id="startQuizBtn">
+                Start Quiz
+            </button>
+        </div>
+    `;
+}
+
+function startQuiz() {
+    if (!window.AnveshyaQuiz) {
+        notify("Quiz module not loaded.");
+        return;
+    }
+
+    const questions = getQuizQuestions();
+
+    if (!questions.length) {
+        notify("No questions available for this class and subject yet.");
+        return;
+    }
+
+    const firstQuestion = AnveshyaQuiz.start(questions, {
+        title: `${state.selectedSubject} Quiz`,
+        count: questions.length
+    });
+
+    if (!firstQuestion) {
+        notify("Unable to start quiz.");
+        return;
+    }
+
+    activeQuiz = true;
+    renderCurrentQuestion(firstQuestion);
+}
+
+function renderCurrentQuestion(question) {
+    const container = $("quizContainer");
+    if (!container || !question) return;
+
+    currentQuizQuestion = question;
+
+    container.innerHTML = `
+        <div class="quiz-question">
+            <p>Question ${question.number} of ${question.total}</p>
+
+            <div class="progress-track">
+                <div class="progress-fill"
+                    style="width:${question.progress}%"></div>
+            </div>
+
+            <h3>${escapeHTML(question.question)}</h3>
+
+            <div class="quiz-options">
+                ${question.options.map((option, index) => `
+                    <button class="quiz-option"
+                        data-quiz-answer="${index}">
+                        ${escapeHTML(option)}
+                    </button>
+                `).join("")}
+            </div>
+
+            <p id="quizFeedback"></p>
+        </div>
+    `;
+}
+
+function submitQuizAnswer(index) {
+    if (!activeQuiz) return;
+
+    const result = AnveshyaQuiz.submitAnswer(index);
+
+    if (!result) return;
+
+    document.querySelectorAll("[data-quiz-answer]").forEach(button => {
+        button.disabled = true;
+
+        const answerIndex = Number(button.dataset.quizAnswer);
+
+        if (answerIndex === result.correctIndex) {
+            button.classList.add("correct");
+        } else if (answerIndex === result.selectedIndex) {
+            button.classList.add("incorrect");
+        }
+    });
+
+    const feedback = $("quizFeedback");
+
+    if (feedback) {
+        feedback.textContent = result.correct
+            ? "Correct answer! " + result.explanation
+            : "Not quite. " + result.explanation;
+    }
+
+    if (result.finished) {
+        const finalResult = AnveshyaQuiz.finish();
+
+        if (finalResult) {
+            state.xp += finalResult.xpEarned;
+            state.quizHistory.push(finalResult);
+            saveState();
+
+            activeQuiz = false;
+
+            setTimeout(() => renderQuizResult(finalResult), 1000);
+        }
+
+        return;
+    }
+
+    const nextButton = document.createElement("button");
+    nextButton.className = "primary-btn";
+    nextButton.textContent = "Next Question";
+
+    nextButton.addEventListener("click", () => {
+        renderCurrentQuestion(result.nextQuestion);
+    });
+
+    $("quizContainer").appendChild(nextButton);
+}
+
+function renderQuizResult(result) {
+    const container = $("quizContainer");
+    if (!container) return;
+
+    container.innerHTML = `
+        <div class="quiz-result">
+            <h2>Quiz Completed!</h2>
+            <h3>${result.percentage}%</h3>
+            <p>Correct: ${result.correct} / ${result.total}</p>
+            <p>Incorrect: ${result.incorrect}</p>
+            <p>XP Earned: ${result.xpEarned}</p>
+
+            <button class="primary-btn" id="restartQuizBtn">
+                Try Again
+            </button>
+        </div>
+    `;
+}
+
+/* =====================================================
+   10. FLASHCARDS
+   ===================================================== */
+
+function buildFlashcards() {
+    const db = getDatabase();
+    const questions = db
+        ? db.getQuestions(state.selectedClass, state.selectedSubject)
+        : [];
+
+    flashcards = questions.map(question => ({
+        front: question.question,
+        back: question.options?.[question.correctAnswer] || "Review the topic."
+    }));
+
+    if (!flashcards.length) {
+        flashcards = [
+            {
+                front: "What is learning?",
+                back: "Learning is the process of gaining knowledge and skills."
+            },
+            {
+                front: "What is active recall?",
+                back: "Active recall means remembering information without looking at the answer."
+            }
+        ];
+    }
+
+    state.flashcardIndex = Math.min(
+        state.flashcardIndex,
+        flashcards.length - 1
+    );
+}
+
+function renderFlashcards() {
+    buildFlashcards();
+
+    const container = $("flashcard");
+    if (!container) return;
+
+    const card = flashcards[state.flashcardIndex];
+
+    container.innerHTML = `
+        <div class="flashcard-inner">
+            <p class="eyebrow">
+                ${flashcardFlipped ? "ANSWER" : "QUESTION"}
+            </p>
+            <h3>
+                ${escapeHTML(
+                    flashcardFlipped ? card.back : card.front
+                )}
+            </h3>
+            <p>${state.flashcardIndex + 1} / ${flashcards.length}</p>
+        </div>
+    `;
+}
+
+function moveFlashcard(direction) {
+    buildFlashcards();
+
+    state.flashcardIndex =
+        (state.flashcardIndex + direction + flashcards.length)
+        % flashcards.length;
+
+    flashcardFlipped = false;
+    saveState();
+    renderFlashcards();
+}
+
+function flipFlashcard() {
+    flashcardFlipped = !flashcardFlipped;
+    renderFlashcards();
+}
+
+/* =====================================================
+   11. NOTES
+   ===================================================== */
+
+function renderNotes() {
+    const container = $("notesContainer");
+    if (!container) return;
+
+    if (!state.notes.length) {
+        container.innerHTML = `<p class="empty-state">No notes yet. Create your first note.</p>`;
+        return;
+    }
+
+    container.innerHTML = state.notes.map(note => `
+        <article class="content-card note-card">
+            <h3>${escapeHTML(note.title)}</h3>
+            <p>${escapeHTML(note.content)}</p>
+            <small>${escapeHTML(note.date || "")}</small>
+
+            <button class="danger-btn"
+                data-delete-note="${escapeHTML(note.id)}">
+                Delete
+            </button>
+        </article>
+    `).join("");
+}
+
+function addNote(event) {
+    event.preventDefault();
+
+    const title = $("noteTitle")?.value.trim();
+    const content = $("noteContent")?.value.trim();
+
+    if (!title || !content) return;
+
+    state.notes.unshift({
+        id: makeId(),
+        title,
+        content,
+        date: new Date().toLocaleDateString("en-IN")
+    });
+
+    saveState();
+    $("noteForm").reset();
+    renderNotes();
+    notify("Note saved successfully.");
+}
+
+function deleteNote(id) {
+    state.notes = state.notes.filter(note => note.id !== id);
+    saveState();
+    renderNotes();
+    notify("Note deleted.");
+}
+
+/* =====================================================
+   12. STUDY PLANNER
+   ===================================================== */
+
+function renderTasks() {
+    const container = $("tasksContainer");
+    if (!container) return;
+
+    if (!state.tasks.length) {
+        container.innerHTML = `<p class="empty-state">No tasks yet. Add your first task.</p>`;
+        return;
+    }
+
+    container.innerHTML = state.tasks.map(task => `
+        <div class="task-item">
+            <label>
+                <input type="checkbox"
+                    data-task-toggle="${escapeHTML(task.id)}"
+                    ${task.completed ? "checked" : ""}>
+                <span>${escapeHTML(task.title)}</span>
+            </label>
+
+            <button class="danger-btn"
+                data-delete-task="${escapeHTML(task.id)}">
+                Delete
+            </button>
+        </div>
+    `).join("");
+}
+
+function addTask(event) {
+    event.preventDefault();
+
+    const input = $("taskInput");
+    const title = input?.value.trim();
+
+    if (!title) return;
+
+    state.tasks.push({
+        id: makeId(),
+        title,
+        completed: false,
+        createdAt: new Date().toISOString()
+    });
+
+    saveState();
+    $("taskForm").reset();
+    renderTasks();
+    notify("Task added.");
+}
+
+function toggleTask(id) {
+    const task = state.tasks.find(item => item.id === id);
+
+    if (!task) return;
+
+    task.completed = !task.completed;
+
+    saveState();
+    renderTasks();
+}
+
+function deleteTask(id) {
+    state.tasks = state.tasks.filter(task => task.id !== id);
+    saveState();
+    renderTasks();
+}
+
+/* =====================================================
+   13. ANALYTICS
+   ===================================================== */
+
+function renderAnalytics() {
+    const container = $("analyticsContainer");
+    if (!container) return;
+
+    const completed = state.tasks.filter(task => task.completed).length;
+    const total = state.tasks.length;
+
+    const taskRate = total
+        ? Math.round((completed / total) * 100)
+        : 0;
+
+    container.innerHTML = `
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>${state.xp}</h3>
+                <p>Total XP</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>${state.studyMinutes}</h3>
+                <p>Study Minutes</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>${state.lessons.length}</h3>
+                <p>Lessons Completed</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>${taskRate}%</h3>
+                <p>Task Completion</p>
+            </div>
+        </div>
+
+        <div class="content-card">
+            <h3>Study Progress</h3>
+            <p>Daily goal: ${state.dailyGoal} minutes</p>
+            <p>Recorded study time: ${state.studyMinutes} minutes</p>
+            <p>Completed tasks: ${completed} / ${total}</p>
+        </div>
+    `;
+}
+
+/* =====================================================
+   14. ACHIEVEMENTS
+   ===================================================== */
+
+function renderAchievements() {
+    const container = $("achievementsContainer");
+    if (!container) return;
+
+    const achievements = [
+        {
+            title: "First Steps",
+            description: "Complete your first lesson.",
+            unlocked: state.lessons.length >= 1
+        },
+        {
+            title: "Knowledge Seeker",
+            description: "Complete five lessons.",
+            unlocked: state.lessons.length >= 5
+        },
+        {
+            title: "XP Explorer",
+            description: "Earn 100 XP.",
+            unlocked: state.xp >= 100
+        },
+        {
+            title: "Task Champion",
+            description: "Complete five study tasks.",
+            unlocked: state.tasks.filter(task => task.completed).length >= 5
+        }
+    ];
+
+    container.innerHTML = achievements.map(item => `
+        <div class="content-card achievement-card">
+            <h3>${item.unlocked ? "🏆" : "🔒"} ${item.title}</h3>
+            <p>${item.description}</p>
+            <strong>${item.unlocked ? "Unlocked" : "Locked"}</strong>
+        </div>
+    `).join("");
+}
+
+/* =====================================================
+   15. CAREER EXPLORER
+   ===================================================== */
+
+function renderCareer() {
+    const container = $("careerContainer");
+    if (!container) return;
+
+    const careers = [
+        ["Technology", "Software Developer, AI Engineer, Data Scientist"],
+        ["Science", "Researcher, Physicist, Biologist"],
+        ["Medicine", "Doctor, Dentist, Healthcare Researcher"],
+        ["Business", "Entrepreneur, Economist, Business Analyst"],
+        ["Creative Arts", "Designer, Animator, Writer"],
+        ["Engineering", "Civil, Mechanical, Electrical Engineer"]
+    ];
+
+    container.innerHTML = careers.map(([title, roles]) => `
+        <div class="content-card career-card">
+            <h3>${title}</h3>
+            <p>${roles}</p>
+        </div>
+    `).join("");
+}
+
+/* =====================================================
+   16. AI TUTOR INTERFACE
+   ===================================================== */
+
+function renderTutorSuggestions() {
+    const container = $("tutorSuggestions");
+
+    if (!container || !window.AnveshyaTutor) return;
+
+    container.innerHTML = AnveshyaTutor.getSuggestions()
+        .map(suggestion => `
+            <button class="secondary-btn"
+                data-tutor-suggestion="${escapeHTML(suggestion)}">
+                ${escapeHTML(suggestion)}
+            </button>
+        `).join("");
+}
+
+function addTutorMessage(role, content) {
+    const container = $("tutorMessages");
+    if (!container) return;
+
+    const message = document.createElement("div");
+
+    message.className = role === "user"
+        ? "message user-message"
+        : "message assistant-message";
+
+    message.textContent = content;
+
+    container.appendChild(message);
+    container.scrollTop = container.scrollHeight;
+}
+
+function handleTutorMessage(message) {
+    const result = AnveshyaTutor.sendMessage(message);
+
+    if (!result.success) {
+        notify(result.message);
+        return;
+    }
+
+    addTutorMessage("user", message);
+
+    addTutorMessage(
+        "assistant",
+        "Your question has been prepared. To receive an actual AI-generated explanation, ANVESHYA AI needs a secure AI backend connection. Your question is not being sent to an AI service yet."
+    );
+
+    AnveshyaTutor.saveConversation();
+}
+
+/* =====================================================
+   17. EXPORT DATA
+   ===================================================== */
+
+function exportData() {
+    const backup = {
+        application: APP.name,
+        exportedAt: new Date().toISOString(),
+        appState: state,
+        moduleData: window.AnveshyaStorage
+            ? AnveshyaStorage.exportData()
+            : {}
+    };
+
+    const blob = new Blob(
+        [JSON.stringify(backup, null, 2)],
+        { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "anveshya-ai-backup.json";
+    link.click();
+
+    URL.revokeObjectURL(url);
+
+    notify("Your data backup has been downloaded.");
+}
+
+/* =====================================================
+   18. RESET DATA
+   ===================================================== */
+
+function resetApplication() {
+    const confirmed = confirm(
+        "Are you sure you want to reset your ANVESHYA AI data? This cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    localStorage.removeItem(APP.storageKey);
+
+    if (window.AnveshyaStorage) {
+        AnveshyaStorage.clearAll();
+    }
+
+    state = { ...initialState };
+    applyTheme();
+    saveState();
+    renderPage("dashboard");
+
+    notify("Application data reset.");
+}
+
+/* =====================================================
+   19. EVENT LISTENERS
+   ===================================================== */
+
+function setupEventListeners() {
+
+    // Navigation
+    document.addEventListener("click", event => {
+        const target = event.target;
+
+        if (!(target instanceof Element)) return;
+
+        const pageButton = target.closest("[data-page]");
+
+        if (pageButton) {
+            navigateTo(pageButton.dataset.page);
+            return;
+        }
+
+        const lessonButton = target.closest("[data-complete-lesson]");
+
+        if (lessonButton) {
+            completeLesson(lessonButton.dataset.completeLesson);
+            return;
+        }
+
+        const labButton = target.closest("[data-lab-start]");
+
+        if (labButton) {
+            openLab(labButton.dataset.labStart);
+            return;
+        }
+
+        const labComplete = target.closest("[data-lab-complete]");
+
+        if (labComplete) {
+            AnveshyaLabs.complete(labComplete.dataset.labComplete);
+            renderLabs();
+            notify("Lab activity completed!");
+            return;
+        }
+
+        const tutorSuggestion = target.closest("[data-tutor-suggestion]");
+
+        if (tutorSuggestion) {
+            handleTutorMessage(tutorSuggestion.dataset.tutorSuggestion);
+            return;
+        }
+
+        const quizAnswer = target.closest("[data-quiz-answer]");
+
+        if (quizAnswer) {
+            submitQuizAnswer(Number(quizAnswer.dataset.quizAnswer));
+            return;
+        }
+
+        const deleteNoteButton = target.closest("[data-delete-note]");
+
+        if (deleteNoteButton) {
+            deleteNote(deleteNoteButton.dataset.deleteNote);
+            return;
+        }
+
+        const deleteTaskButton = target.closest("[data-delete-task]");
+
+        if (deleteTaskButton) {
+            deleteTask(deleteTaskButton.dataset.deleteTask);
+            return;
+        }
+
+        if (target.closest("#backToLabs")) {
+            renderLabs();
+            return;
+        }
+
+        if (target.closest("#startQuizBtn")) {
+            startQuiz();
+            return;
+        }
+
+        if (target.closest("#restartQuizBtn")) {
+            AnveshyaQuiz.reset();
+            startQuiz();
+        }
+    });
+
+    // Theme
+    $("themeToggle")?.addEventListener("click", toggleTheme);
+    $("settingsThemeToggle")?.addEventListener("click", toggleTheme);
+
+    // Sidebar
+    $("menuToggle")?.addEventListener("click", openSidebar);
+    $("closeSidebar")?.addEventListener("click", closeSidebar);
+    $("sidebarOverlay")?.addEventListener("click", closeSidebar);
+
+    // Class and subject selection
+    $("classSelector")?.addEventListener("change", event => {
+        state.selectedClass = event.target.value;
+        updateSubjectOptions();
+        saveState();
+        renderLearning();
+    });
+
+    $("subjectSelector")?.addEventListener("change", event => {
+        state.selectedSubject = event.target.value;
+        saveState();
+        renderLearning();
+    });
+
+    // Notes
+    $("noteForm")?.addEventListener("submit", addNote);
+
+    // Planner
+    $("taskForm")?.addEventListener("submit", addTask);
+
+    $("tasksContainer")?.addEventListener("change", event => {
+        const checkbox = event.target.closest("[data-task-toggle]");
+
+        if (checkbox) {
+            toggleTask(checkbox.dataset.taskToggle);
+        }
+    });
+
+    // Flashcards
+    $("prevFlashcard")?.addEventListener("click", () => moveFlashcard(-1));
+    $("nextFlashcard")?.addEventListener("click", () => moveFlashcard(1));
+    $("flipFlashcard")?.addEventListener("click", flipFlashcard);
+
+    // Tutor
+    $("tutorForm")?.addEventListener("submit", event => {
+        event.preventDefault();
+
+        const input = $("tutorInput");
+        const message = input?.value.trim();
+
+        if (!message) return;
+
+        handleTutorMessage(message);
+        input.value = "";
+    });
+
+    // Export and reset
+    $("exportDataBtn")?.addEventListener("click", exportData);
+    $("resetDataBtn")?.addEventListener("click", resetApplication);
+}
+
+/* =====================================================
+   20. APPLICATION INITIALISATION
+   ===================================================== */
 
 function initialiseApp() {
+    console.log("ANVESHYA AI Initialising...");
 
-  applyTheme();
+    setupEventListeners();
 
-  updateDashboard();
+    // Restore class and subject
+    if ($("classSelector")) {
+        $("classSelector").value = state.selectedClass;
+    }
 
-  refreshIcons();
+    updateSubjectOptions();
 
-  const requestedPage = state.selectedPage;
+    if ($("subjectSelector")) {
+        $("subjectSelector").value = state.selectedSubject;
+    }
 
-  navigateTo(
-    pageNames[requestedPage]
-      ? requestedPage
-      : "dashboard"
-  );
+    // Restore theme
+    applyTheme();
 
-  console.log(
-    "%c ANVESHYA AI ",
-    "background:#805dff;color:white;font-size:18px;font-weight:bold;padding:8px"
-  );
+    // Restore module data
+    if (window.AnveshyaLabs) {
+        AnveshyaLabs.loadProgress();
+    }
 
-  console.log(
-    "Application version:",
-    APP.version
-  );
+    if (window.AnveshyaTutor) {
+        AnveshyaTutor.loadConversation();
+    }
 
-  console.log(
-    "Application initialised successfully."
-  );
+    // Render initial page
+    updateDashboard();
+    renderPage(state.selectedPage);
 
+    refreshIcons();
+
+    console.log("ANVESHYA AI Ready!");
 }
-
-/* ==========================================
-   20. STARTUP
-========================================== */
 
 if (document.readyState === "loading") {
-
-  document.addEventListener(
-    "DOMContentLoaded",
-    initialiseApp,
-    { once: true }
-  );
-
+    document.addEventListener("DOMContentLoaded", initialiseApp);
 } else {
-
-  initialiseApp();
-
+    initialiseApp();
 }
-```
+
